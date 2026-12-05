@@ -146,6 +146,7 @@ preview() {
   # (both loopback addresses, since "localhost" can mean either)
   node -e 'const http=require("http"),fs=require("fs"),f=process.argv[1],p=+process.argv[2];const h=function(q,s){s.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});fs.createReadStream(f).pipe(s);};http.createServer(h).listen(p,"127.0.0.1");const v6=http.createServer(h);v6.on("error",function(){});v6.listen(p,"::1");' "$OUT" "$PREVIEW_PORT" &
   SERVER=$!
+  disown "$SERVER" 2>/dev/null || true     # so the shell does not report it as 'Terminated' when it is stopped
   sleep 1
   if ! kill -0 "$SERVER" 2>/dev/null; then say "The preview could not start (is port $PREVIEW_PORT in use?). You can still publish, or stop here with Ctrl-C."; fi
   say "Preview of exactly what would be published: $url"
@@ -174,21 +175,30 @@ publish() {
   [ -z "$other" ] || die "These are tracked or staged but not on the allowed list: $other"
   check_encrypted "$OUT"
 
-  if git diff --cached --quiet 2>/dev/null; then
+  # What is there to send: something newly built, a release committed earlier that never went out, or both.
+  local staged=1 unpushed=0 first=0
+  if git diff --cached --quiet 2>/dev/null; then staged=0; fi
+  if ! git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null 2>&1; then
+    first=1
+    if git rev-parse -q --verify HEAD >/dev/null 2>&1; then unpushed=1; fi
+  elif [ "$(git rev-list --count "refs/remotes/origin/$BRANCH..HEAD")" != 0 ]; then
+    unpushed=1
+  fi
+  if [ "$staged" = 0 ] && [ "$unpushed" = 0 ]; then
     say "Nothing new to publish."
     return 0
   fi
+
   say ""
   say "About to publish to $(site_url):"
-  git diff --cached --stat
+  if [ "$staged" = 1 ]; then git diff --cached --stat; fi
+  if [ "$unpushed" = 1 ]; then say "(a release committed here earlier has not gone out yet: $(git log -1 --format=%s))"; fi
   if ! ask "Publish now? [y/N] "; then
-    say "Not published. Nothing was committed or pushed."
+    if [ "$staged" = 1 ]; then say "Not published. Nothing was committed or pushed."; else say "Not published. Nothing was pushed."; fi
     return 0
   fi
-  local first=0
-  git rev-parse -q --verify HEAD >/dev/null 2>&1 || first=1
-  git commit -q -m "Release $(date +%Y-%m-%d)"
-  git push -u origin "$BRANCH"
+  if [ "$staged" = 1 ]; then git commit -q -m "Release $(date +%Y-%m-%d)"; fi
+  git push -u origin "$BRANCH" || die "The push did not go through (git's own message is above). Nothing went out. The release is committed here, and the next 'bash release.sh' will send it."
   say ""
   say "Pushed. GitHub deploys it to $(site_url)"
   if [ "$first" = 1 ]; then
