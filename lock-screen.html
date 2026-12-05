@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kikkari</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#A9E5DB">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baumans&display=swap">
+<style>
+/* Kikkari's lock screen: laid out as the game's own board, with the password where the target sits. */
+:root {
+  --ground: #A9E5DB; --line: #3E2A5C; --ink: #3E2A5C; --sub: #78698A; --dim: #C5CAD3;
+  --card: #FFFDF7; --white: #FFFFFF; --made: #FF8FB1; --call: #FFD23F;
+  --board: min(100%, 436px);                                   /* six cells and seven 2px lines */
+  --cell: calc((min(100vw - 36px, 436px) - 14px) / 6);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--ground); color: var(--ink);
+  font: 500 15px/1.3 Baumans, Jost, system-ui, sans-serif; font-synthesis: none;   /* Baumans has one weight; no faked bold, as in the game */
+  -webkit-text-size-adjust: 100%; min-height: 100vh; min-height: 100dvh;
+}
+.wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; padding-top: max(20px, env(safe-area-inset-top)); }
+.top { height: 40px; display: flex; align-items: center; }
+.mark { margin: 0; font-size: 35.2px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; text-transform: lowercase; }
+main { margin-top: 44px; }
+main[hidden] { display: none; }
+
+/* the lattice: a line-coloured ground, and the gaps between the cells are the lines */
+.board { width: var(--board); display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: var(--cell); gap: 2px; padding: 2px; background: var(--line); }
+.board > * { background: var(--ground); min-width: 0; }
+
+.pw { grid-column: 1 / -1; grid-row: span 2; background: var(--white); position: relative; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 10px 8px; }
+.pw label { position: absolute; left: 10px; top: 8px; font-size: 11.52px; font-weight: 700; }
+.pw input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); padding: 0; font: 800 30px/1.2 Baumans, Jost, system-ui, sans-serif; letter-spacing: -0.02em; caret-color: var(--made); }
+.pw input::placeholder { color: var(--dim); opacity: 1; }
+.pw input::selection { background: var(--made); color: var(--ink); }
+.pw:focus-within { box-shadow: inset 0 0 0 3px var(--call); }
+.show { position: absolute; right: 4px; top: 2px; padding: 6px; border: 0; background: transparent; color: var(--ink); font: 700 11.52px/1.3 Baumans, Jost, system-ui, sans-serif; cursor: pointer; }
+.show:focus-visible, .go:focus-visible { outline: 3px solid var(--call); outline-offset: -3px; }
+
+.cell { transition: background-color .12s linear; }
+.cell.f1 { background: var(--call); } .cell.f2 { background: var(--made); } .cell.f3 { background: var(--line); } .cell.f4 { background: var(--card); }
+
+.status { width: var(--board); margin: 18px 0 12px; min-height: 28px; display: flex; align-items: baseline; font-size: 20.8px; font-weight: 800; letter-spacing: -0.02em; }
+
+.board.two { grid-auto-rows: calc(var(--cell) * 1.5); }
+.pile { grid-column: span 3; background: var(--card); position: relative; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; text-align: left; color: var(--ink); cursor: pointer; }
+.pile b { font-size: 20.8px; font-weight: 800; letter-spacing: -0.02em; text-transform: lowercase; line-height: 1.15; }
+.pile small { font-size: 12.16px; font-weight: 400; color: var(--sub); }
+.pile .tag { position: absolute; right: 10px; top: 8px; font-size: 11.52px; font-weight: 700; }
+.keep input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.keep:focus-within { box-shadow: inset 0 0 0 3px var(--call); }
+.keep.off { background: var(--ground); }
+.keep.off small { color: var(--ink); opacity: .75; }
+.go { border: 0; border-radius: 0; margin: 0; font: inherit; background: var(--made); -webkit-appearance: none; appearance: none; }
+.go small { color: var(--ink); }
+.go:hover { background: #FFA5C1; }
+.go[disabled] { cursor: default; }
+
+.note { width: var(--board); margin: 16px 0 0; font-size: 12.16px; color: var(--ink); opacity: .75; }
+
+@keyframes nope { 0%, 100% { transform: none; } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.nope { animation: nope .28s ease-in-out; }
+@media (min-width: 700px) {
+  .top { height: 44px; } .mark { font-size: 49.6px; } main { margin-top: 48px; }
+  .pw label, .pile .tag, .show { font-size: 13.68px; } .pw { padding: 0 14px 12px; } .pw label { left: 14px; top: 12px; }
+  .pw input { font-size: 36px; } .pile { padding: 0 14px; } .pile b { font-size: 24.8px; } .pile small { font-size: 13.12px; }
+}
+@media (prefers-reduced-motion: reduce) { .cell { transition: none; } .nope { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1 class="mark">Kikkari</h1></header>
+
+  <main id="lock" hidden>
+    <form id="gate" action="#" method="post" autocomplete="on">
+      <div class="board" id="board">
+        <div class="pw">
+          <label for="pw">password</label>
+          <input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="········" required>
+          <button type="button" class="show" id="show" aria-pressed="false" aria-controls="pw">show</button>
+        </div>
+        <i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i>
+      </div>
+
+      <p class="status" id="status" role="status" aria-live="polite">enter the password</p>
+
+      <div class="board two">
+        <label class="pile keep" id="keepPile">
+          <input type="checkbox" id="keep" name="remember" checked>
+          <span class="tag" id="keepTag">on</span>
+          <b>Keep me in</b>
+          <small>on this device</small>
+        </label>
+        <button type="submit" class="pile go" id="go">
+          <b>Play</b>
+          <small>open the game</small>
+        </button>
+      </div>
+    </form>
+    <p class="note">A private preview. Please keep the password to yourself.</p>
+  </main>
+
+  <noscript><p class="status">This page needs JavaScript to open.</p></noscript>
+</div>
+
+<script>
+// Filled in when the page is encrypted (StatiCrypt's template format).
+const staticryptInitiator = /*[|js_staticrypt|]*/ 0;
+const isRememberEnabled = /*[|is_remember_enabled|]*/ 0,
+    staticryptConfig = /*[|staticrypt_config|]*/ 0;
+
+const templateConfig = {
+    rememberExpirationKey: "kikkari_gate_expiration",
+    rememberPassphraseKey: "kikkari_gate_passphrase",
+    replaceHtmlCallback: null,
+    clearLocalStorageCallback: null,
+};
+const staticrypt = staticryptInitiator.init(staticryptConfig, templateConfig);
+
+// The password list, put here when the page is built (gate.js). The page itself is locked with one long
+// master key; each slot holds that key, locked with one of the passwords. Without the list, the page
+// falls back to a single password.
+const gate = /*__KIKKARI_GATE__*/ null;
+
+const fromHex = function (h) { const a = new Uint8Array(h.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; };
+
+async function openSlot(typed) {   // the slot this password opens, or null. Passwords are not case-sensitive.
+    const pw = typed.normalize("NFKC").trim().toLowerCase();
+    if (!pw) return null;
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: fromHex(gate.salt), iterations: gate.iter }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    for (const s of gate.slots) {
+        try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromHex(s.iv) }, key, fromHex(s.c)))); } catch (err) { /* not this slot */ }
+    }
+    return null;
+}
+
+function startWith(settings) {   // a password can carry settings for the game to start with, such as its theme
+    Object.keys(settings || {}).forEach(function (storageKey) {
+        try {
+            let saved = {};
+            try { saved = JSON.parse(localStorage.getItem(storageKey) || "{}") || {}; } catch (err) { saved = {}; }
+            Object.assign(saved, settings[storageKey]);
+            localStorage.setItem(storageKey, JSON.stringify(saved));
+        } catch (err) { /* no storage: the game opens in its default */ }
+    });
+}
+
+const $ = function (id) { return document.getElementById(id); };
+const cells = Array.prototype.slice.call(document.querySelectorAll("#board .cell"));
+const fills = ["f1", "f2", "f3", "f4", "f2", "f1"];
+let dealing = null;
+
+function clearCells() { if (dealing) { clearInterval(dealing); dealing = null; } cells.forEach(function (c) { c.className = "cell"; }); }
+function dealCells() {   // the six cells fill one by one while the page is being opened
+    clearCells();
+    let i = 0;
+    dealing = setInterval(function () { if (i < cells.length) { cells[i].classList.add(fills[i]); i++; } else { clearInterval(dealing); dealing = null; } }, 90);
+}
+
+// A remembered device or a personal link opens straight away; otherwise show the board.
+window.onload = async function () {
+    const hadLink = window.location.hash.indexOf("staticrypt_pwd") >= 0;
+    let opened = false;
+    try {
+        // (With a link that no longer fits, the tool hands back an object here instead of false, and a mangled
+        // link makes it throw; either way the page must fall through to the password screen.)
+        const r = await staticrypt.handleDecryptOnLoad(), v = r && r.isSuccessful;
+        opened = v === true || (!!v && v.isSuccessful === true);
+    } catch (err) { opened = false; }
+    if (!opened) {
+        if (hadLink) {
+            try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (err) {}
+            $("status").textContent = "that link no longer works";
+        }
+        $("lock").hidden = false;
+        if (!isRememberEnabled) { $("keep").checked = false; $("keepPile").style.visibility = "hidden"; }
+        $("pw").focus();
+    }
+};
+
+$("keep").addEventListener("change", function () { $("keepTag").textContent = this.checked ? "on" : "off"; $("keepPile").classList.toggle("off", !this.checked); });
+
+$("show").addEventListener("click", function () {
+    const input = $("pw"), showing = input.type === "text";
+    input.type = showing ? "password" : "text";
+    this.textContent = showing ? "show" : "hide";
+    this.setAttribute("aria-pressed", String(!showing));
+    input.focus();
+});
+
+$("pw").addEventListener("input", function () { if ($("status").dataset.state !== "busy") { $("status").textContent = "enter the password"; $("status").dataset.state = ""; } });
+
+$("gate").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const password = $("pw").value, remember = isRememberEnabled && $("keep").checked;
+    if (!password) return;
+    $("go").disabled = true;
+    $("status").textContent = "opening…"; $("status").dataset.state = "busy";
+    dealCells();
+    let ok = false;
+    try {
+        if (gate) {
+            const slot = await openSlot(password);
+            if (slot) { startWith(slot.s); ok = (await staticrypt.handleDecryptionOfPageFromHash(slot.k, remember)).isSuccessful; }
+        } else {
+            ok = (await staticrypt.handleDecryptionOfPage(password, remember)).isSuccessful;
+        }
+    } catch (err) { ok = false; }
+    if (!ok) {   // (on success the game has already replaced this page)
+        clearCells();
+        $("go").disabled = false;
+        $("status").textContent = "not that one. try again"; $("status").dataset.state = "wrong";
+        $("board").classList.remove("nope"); void $("board").offsetWidth; $("board").classList.add("nope");
+        $("pw").select();
+    }
+});
+</script>
+</body>
+</html>

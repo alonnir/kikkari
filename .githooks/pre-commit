@@ -1,0 +1,29 @@
+#!/bin/bash
+# This repository is public. Refuse any commit that could put the readable game, or any stray file, into it.
+# (release.sh sets core.hooksPath to .githooks so that this runs.)
+allowed=" index.html .staticrypt.json .gitignore .nojekyll README.md release.sh gate.js lock-screen.html .githooks/pre-commit "
+bad=0
+
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  case "$allowed" in
+    *" $f "*) ;;
+    *) echo "pre-commit: '$f' is not on the list of files this repository may hold." >&2; bad=1 ;;
+  esac
+done <<LIST
+$(git diff --cached --name-only --diff-filter=ACMR)
+LIST
+
+if git diff --cached --name-only --diff-filter=ACMR | grep -qxF 'index.html'; then
+  if ! git show :index.html | grep -qF 'staticryptInitiator'; then
+    echo "pre-commit: index.html is not an encrypted page." >&2; bad=1
+  fi
+  if git show :index.html | grep -qF -e 'id="tab-play"' -e 'numbers-round:v1' -e 'id="kkIntro"'; then
+    echo "pre-commit: index.html contains readable game text." >&2; bad=1
+  fi
+fi
+
+if [ "$bad" != 0 ]; then
+  echo "pre-commit: commit refused. Releases go through ./release.sh." >&2
+  exit 1
+fi

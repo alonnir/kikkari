@@ -1,0 +1,9 @@
+# The readable game. Never commit it: this repository is public.
+/src/
+
+# Scratch output of the encryption tool, and the usual clutter
+/encrypted/
+/decrypted/
+node_modules/
+.DS_Store
+*.log
